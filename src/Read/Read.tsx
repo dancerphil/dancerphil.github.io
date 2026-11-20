@@ -41,11 +41,18 @@ export const Read = () => {
     const openNovel = novels.find(novel => novel.id === openId);
 
     if (openNovel) {
-        return <ViewNovel key={openNovel.id} novel={openNovel} onBack={() => setOpenId(undefined)} />;
+        return (
+            <ViewNovel
+                key={openNovel.id}
+                novel={openNovel}
+                onBack={() => setOpenId(undefined)}
+                onRename={handleRename}
+            />
+        );
     }
 
     return (
-        <Stack maw={720} mx="auto" p="md">
+        <Stack p="md">
             <Group justify="space-between">
                 <Text fw={600}>我的小说</Text>
                 <FileButton accept="text/plain" onChange={handleFile}>

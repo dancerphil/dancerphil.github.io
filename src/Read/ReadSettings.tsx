@@ -1,5 +1,7 @@
-import { Button, Popover, SegmentedControl, Slider, Stack, Text, useMantineColorScheme } from '@mantine/core';
+import { Popover, SegmentedControl, Slider, Stack, Text, UnstyledButton, useMantineColorScheme } from '@mantine/core';
+import { IconSettings } from '@tabler/icons-react';
 import { settingsRegion } from './region';
+import c from './Read.module.css';
 
 export const ReadSettings = () => {
     const { fontSize, lineHeight, paragraphGap } = settingsRegion.useValue();
@@ -8,7 +10,9 @@ export const ReadSettings = () => {
     return (
         <Popover position="bottom-end" withArrow shadow="md">
             <Popover.Target>
-                <Button variant="default">设置</Button>
+                <UnstyledButton className={c.item} aria-label="设置">
+                    <IconSettings size={14} />
+                </UnstyledButton>
             </Popover.Target>
             <Popover.Dropdown w={260}>
                 <Stack>

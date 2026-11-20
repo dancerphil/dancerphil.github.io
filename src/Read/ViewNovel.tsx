@@ -1,109 +1,151 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { UIEvent } from 'react';
-import { Button, Group, Stack, Text } from '@mantine/core';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Button, Group, Popover, Stack, TextInput, UnstyledButton } from '@mantine/core';
 import { useElementSize, useMergedRef } from '@mantine/hooks';
+import { IconArrowLeft } from '@tabler/icons-react';
 import type { Novel } from './db';
 import { ReadSettings } from './ReadSettings';
 import { progressRegion, settingsRegion } from './region';
 import c from './Read.module.css';
+import { findIndex, getOffsets } from './utils';
 
 const PADDING = 16;
-
-const findIndex = (offsets: number[], y: number) => {
-    let low = 0;
-    let high = offsets.length - 2;
-    while (low < high) {
-        const mid = (low + high + 1) >> 1;
-        if (offsets[mid] <= y) {
-            low = mid;
-        }
-        else {
-            high = mid - 1;
-        }
-    }
-    return low;
-};
 
 interface ViewNovelProps {
     novel: Novel;
     onBack: () => void;
+    onRename: (novel: Novel, name: string) => void;
 }
 
-export const ViewNovel = ({ novel, onBack }: ViewNovelProps) => {
-    const scrollerRef = useRef<HTMLDivElement>(null);
-    const { ref: sizeRef, width, height } = useElementSize<HTMLDivElement>();
-    const ref = useMergedRef(sizeRef, scrollerRef);
+export const ViewNovel = ({ novel, onBack, onRename }: ViewNovelProps) => {
+    const listRef = useRef<HTMLDivElement>(null);
+    const { ref: sizeRef, width } = useElementSize<HTMLDivElement>();
+    const ref = useMergedRef(sizeRef, listRef);
     const indexRef = useRef(progressRegion.get()[novel.id] ?? 0);
+    const listTopRef = useRef(0);
     const [scrollTop, setScrollTop] = useState(0);
+    const [viewHeight, setViewHeight] = useState(window.innerHeight);
+    const [expanded, setExpanded] = useState(false);
+    const [renaming, setRenaming] = useState(false);
+    const [draft, setDraft] = useState('');
     const { fontSize, lineHeight: lineHeightRatio, paragraphGap } = settingsRegion.useValue();
 
-    const paragraphs = useMemo(
-        () => novel.text.split(/\r?\n/).map(line => line.trim()).filter(Boolean),
-        [novel.text],
-    );
+    const paragraphs = useMemo(() => novel.text.split(/\r?\n/).map(line => line.trim()).filter(Boolean), [novel.text]);
 
     const lineHeight = fontSize * lineHeightRatio;
     const charsPerLine = Math.max(1, Math.floor((width - PADDING * 2) / fontSize));
 
-    const offsets = useMemo(() => {
-        const result = [0];
-        paragraphs.forEach((paragraph) => {
-            const lines = Math.ceil(paragraph.length / charsPerLine);
-            result.push(result.at(-1) + lines * lineHeight + paragraphGap);
-        });
-        return result;
-    }, [paragraphs, charsPerLine, lineHeight, paragraphGap]);
+    const offsets = useMemo(
+        () => getOffsets({ paragraphs, charsPerLine, lineHeight, paragraphGap }),
+        [paragraphs, charsPerLine, lineHeight, paragraphGap],
+    );
 
-    const total = offsets.at(-1);
     const index = findIndex(offsets, scrollTop);
-    const start = index;
-    const end = Math.min(paragraphs.length, findIndex(offsets, scrollTop + height) + 1);
+    const end = Math.min(paragraphs.length, findIndex(offsets, scrollTop + viewHeight) + 1);
 
     useLayoutEffect(() => {
-        const el = scrollerRef.current;
+        const el = listRef.current;
         if (!el || !width) {
             return;
         }
-        el.scrollTop = offsets[indexRef.current];
-        setScrollTop(el.scrollTop);
+        listTopRef.current = el.getBoundingClientRect().top + window.scrollY;
+        window.scrollTo({ top: listTopRef.current + offsets[indexRef.current] });
+        setScrollTop(Math.max(0, window.scrollY - listTopRef.current));
     }, [offsets, width]);
 
-    const handleScroll = (e: UIEvent<HTMLDivElement>) => {
-        const top = e.currentTarget.scrollTop;
-        setScrollTop(top);
-        const next = findIndex(offsets, top);
-        if (next !== indexRef.current) {
-            indexRef.current = next;
-            progressRegion.set(progress => ({ ...progress, [novel.id]: next }));
+    useEffect(() => {
+        const el = listRef.current;
+        if (!el) {
+            return;
+        }
+        const observer = new ResizeObserver(() => {
+            listTopRef.current = el.getBoundingClientRect().top + window.scrollY;
+            setViewHeight(window.innerHeight);
+        });
+        observer.observe(document.documentElement);
+        return () => observer.disconnect();
+    }, []);
+
+    useEffect(() => {
+        const handleScroll = () => {
+            const top = Math.max(0, window.scrollY - listTopRef.current);
+            setScrollTop(top);
+            const next = findIndex(offsets, top);
+            if (next !== indexRef.current) {
+                indexRef.current = next;
+                progressRegion.set(progress => ({ ...progress, [novel.id]: next }));
+            }
+        };
+        window.addEventListener('scroll', handleScroll, { passive: true });
+        return () => window.removeEventListener('scroll', handleScroll);
+    }, [offsets, novel.id]);
+
+    const openRename = () => {
+        setDraft(novel.name);
+        setRenaming(true);
+    };
+
+    const commitRename = () => {
+        const name = draft.trim();
+        setRenaming(false);
+        if (name && name !== novel.name) {
+            onRename(novel, name);
         }
     };
 
     return (
-        <Stack h="100vh" maw={720} mx="auto" p="md" gap="sm">
-            <Group justify="space-between">
-                <Button variant="default" onClick={onBack}>返回</Button>
-                <Text c="dimmed" truncate>{novel.name} · {Math.round(index / paragraphs.length * 100)}%</Text>
-                <ReadSettings />
-            </Group>
-            <div ref={ref} className={c.scroller} onScroll={handleScroll}>
-                <div
-                    style={{
-                        paddingTop: offsets[start],
-                        paddingBottom: total - offsets[end],
-                        paddingInline: PADDING,
-                    }}
-                >
-                    {paragraphs.slice(start, end).map((paragraph, i) => (
-                        <p
-                            key={start + i}
-                            className={c.paragraph}
-                            style={{ fontSize, lineHeight: `${lineHeight}px`, paddingBottom: paragraphGap }}
+        <>
+            <Group className={c.bar} gap={2}>
+                {expanded && (
+                    <>
+                        <UnstyledButton className={c.item} onClick={onBack} aria-label="返回">
+                            <IconArrowLeft size={14} />
+                        </UnstyledButton>
+                        <ReadSettings />
+                        <Popover
+                            opened={renaming}
+                            onChange={opened => (opened ? openRename() : commitRename())}
+                            position="bottom-end"
+                            withArrow
+                            shadow="md"
                         >
-                            {paragraph}
-                        </p>
-                    ))}
-                </div>
+                            <Popover.Target>
+                                <UnstyledButton className={c.title} onClick={() => (renaming ? commitRename() : openRename())}>
+                                    <span className={c.titleText}>{novel.name}</span>
+                                </UnstyledButton>
+                            </Popover.Target>
+                            <Popover.Dropdown>
+                                <Stack gap={4}>
+                                    <TextInput
+                                        autoFocus
+                                        value={draft}
+                                        onChange={e => setDraft(e.currentTarget.value)}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                                commitRename();
+                                            }
+                                        }}
+                                    />
+                                    <Button size="xs" onClick={commitRename}>确认</Button>
+                                </Stack>
+                            </Popover.Dropdown>
+                        </Popover>
+                    </>
+                )}
+                <UnstyledButton className={c.item} onClick={() => setExpanded(!expanded)}>
+                    {Math.round(index / paragraphs.length * 100)}%
+                </UnstyledButton>
+            </Group>
+            <div ref={ref} style={{ paddingTop: offsets[index], paddingBottom: offsets[paragraphs.length] - offsets[end], paddingInline: PADDING }}>
+                {paragraphs.slice(index, end).map((paragraph, i) => (
+                    <p
+                        key={index + i}
+                        className={c.paragraph}
+                        style={{ fontSize, lineHeight: `${lineHeight}px`, paddingBottom: paragraphGap }}
+                    >
+                        {paragraph}
+                    </p>
+                ))}
             </div>
-        </Stack>
+        </>
     );
 };
