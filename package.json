@@ -18,11 +18,8 @@
     "lint": "eslint .",
     "lint-type": "tsc",
     "deploy": "npm run build && gh-pages -d dist",
-    "deploy:workbuddy": "node scripts/deploy-workbuddy.mjs",
     "prepare": "husky || true",
-    "knip": "knip",
-    "tikz": "node src/Category/scripts/tikz.ts",
-    "wechat": "node src/Category/scripts/wechat.ts"
+    "knip": "knip"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.19",
@@ -67,7 +64,6 @@
   "devDependencies": {
     "@eslint-react/eslint-plugin": "^5.18.1",
     "@hero-u/eslint-config": "^1.5.0",
-    "@resvg/resvg-js": "^2.6.2",
     "@types/katex": "^0.16.8",
     "@types/lodash": "^4.17.25",
     "@types/lodash-es": "^4.17.12",
@@ -85,7 +81,6 @@
     "globals": "^17.9.0",
     "husky": "^9.1.7",
     "knip": "^6.31.0",
-    "node-tikzjax": "^1.0.5",
     "typescript": "^6.0.3",
     "vite": "^8.2.0"
   }
